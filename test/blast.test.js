@@ -289,6 +289,15 @@ test('Cursor rules under node_modules are ignored in both views', async (t) => {
   }
 });
 
+test('a directory named like an instruction file neither crashes nor shadows (negative scoping test)', async (t) => {
+  const repo = history(t, [{ 'src/AGENTS.md': 'real rules', 'src/AGENTS.override.md/keep.txt': 'not an instruction file', 'src/a.ts': '' }]);
+  for (const view of [undefined, await treeView(repo.root, repo.oids[0])]) {
+    const result = await explain({ agent: 'codex', root: repo.root, target: path.join(repo.root, 'src/a.ts'), view, targetIsFile: true });
+    assert.deepEqual(result.sources.map((source) => source.path), ['src/AGENTS.md']);
+    assert.deepEqual(result.unsafeSources, []);
+  }
+});
+
 test('SARIF reports the running version', async () => {
   const { scanToSarif } = await import('../src/report.js');
   const { VERSION } = await import('../src/constants.js');
