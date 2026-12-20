@@ -99,3 +99,9 @@ Fix: a reference that resolves to something other than a regular file is reporte
 1. **Outside-repository instruction sources (security).** Found while designing the view layer: when an instruction file such as `AGENTS.md`, `CLAUDE.md` or `.github/copilot-instructions.md` was a symlink to a file outside the repository, `explain`, `matrix` and `diff` read it, and `explain --json` printed its contents. `scan` and the GitHub Action weren't affected because they skip symlinks.
 
    New rule, enforced in both views: a file a profile would read, or a directory it would list, whose real path leaves the repository isn't read. It's reported in the profile's `unsafeSources` with reason "resolves outside repository". The outside-link rule for the commit view now covers instruction sources as well as `@` references.
+
+2. **Outside-link rule narrowed (found by the G-2 oracle).** As first written, the commit view treated *any* path that resolved outside the repository as present. Through a symlinked directory pointing outside (`linkdir -> ../docs`), that made every probe below it, such as `linkdir/AGENTS.override.md`, show up as an unsafe source even though nothing is there. The working tree showed them as absent.
+
+   Refined rule: a tracked symlink that itself points outside, directly or through further links, is present and unsafe. A path whose own components continue below an outside directory is absent, because the commit says nothing about it.
+
+   Remaining declared divergence: such a path is absent in the commit view, while on a machine where the outside file exists, the working-tree view reports it as unsafe. Neither view reads outside content. G-2 checks that property on every comparison.

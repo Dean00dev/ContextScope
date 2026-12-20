@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --test",
     "check": "node scripts/check.js",
-    "verify": "npm run check && npm test"
+    "verify": "npm run check && npm test",
+    "mutation": "node scripts/mutation.js"
   },
   "engines": {
     "node": ">=20"

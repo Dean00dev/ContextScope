@@ -128,17 +128,25 @@ export async function treeView(root, commit, { readBlob } = {}) {
     return result;
   }
 
+  // When resolution leaves the repository:
+  //   - if the probed path itself (or a link it ends on) points outside, the
+  //     entry exists in the commit: report it as outside (present, unsafe);
+  //   - if components of the probed path remain below an outside directory,
+  //     nothing is known about them: report missing.
   async function resolveUncached(abs) {
     const start = toRel(abs);
     if (start.outside) return { kind: 'outside', abs };
-    const pending = start.rel ? start.rel.split('/') : [];
+    const pending = (start.rel ? start.rel.split('/') : []).map((name) => ({ name, probed: true }));
+    const leave = (outsideAbs) => (pending.some((part) => part.probed && part.name !== '' && part.name !== '.')
+      ? { kind: 'missing' }
+      : { kind: 'outside', abs: outsideAbs });
     const resolved = [];
     let hops = 0;
     while (pending.length) {
-      const name = pending.shift();
+      const { name } = pending.shift();
       if (name === '' || name === '.') continue;
       if (name === '..') {
-        if (resolved.length === 0) return { kind: 'outside', abs: path.resolve(root, '..', ...pending) };
+        if (resolved.length === 0) return leave(path.resolve(root, '..', ...pending.map((part) => part.name)));
         resolved.pop();
         continue;
       }
@@ -150,18 +158,19 @@ export async function treeView(root, commit, { readBlob } = {}) {
         if (hops > MAX_LINK_HOPS) return { kind: 'missing' };
         const target = (await blob(entry.oid)).toString('utf8');
         resolved.pop();
+        const fromTarget = (rel) => rel.split('/').map((part) => ({ name: part, probed: false }));
         if (path.posix.isAbsolute(target) || path.win32.isAbsolute(target)) {
           const inside = toRel(path.resolve(target));
-          if (inside.outside) return { kind: 'outside', abs: path.resolve(target, ...pending) };
+          if (inside.outside) return leave(path.resolve(target, ...pending.map((part) => part.name)));
           resolved.length = 0;
-          pending.unshift(...(inside.rel ? inside.rel.split('/') : []));
+          pending.unshift(...(inside.rel ? fromTarget(inside.rel) : []));
         } else {
-          pending.unshift(...target.split('/'));
+          pending.unshift(...fromTarget(target));
         }
         continue;
       }
       if (entry && entry.mode !== SUBMODULE_MODE) {
-        if (pending.some((part) => part !== '' && part !== '.')) return { kind: 'missing' };
+        if (pending.some((part) => part.name !== '' && part.name !== '.')) return { kind: 'missing' };
         continue;
       }
       if (!dirs.has(current)) return { kind: 'missing' };
