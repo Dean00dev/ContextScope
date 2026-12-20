@@ -44,7 +44,7 @@ function body(r) {
 }
 
 function withRefs(r, dir, text) {
-  const refs = ['docs/style.md', 'docs', 'missing.md', '../escape.md', 'style-link.md', 'docs/loop.md', 'CLAUDE.md', 'src/notes.md', 'node_modules/pkg/readme.md', '~/home.md'];
+  const refs = ['docs/style.md', 'docs', 'missing.md', '../escape.md', 'style-link.md', 'docs/loop.md', 'CLAUDE.md', 'src/notes.md', 'node_modules/pkg/readme.md', '~/home.md', 'vendor/sub'];
   let out = text;
   for (let i = 0, n = r.int(3); i < n; i += 1) {
     const ref = r.pick(refs);
@@ -76,7 +76,7 @@ function mutate(r, root) {
   };
   const dir = r.pick(DIRS);
   const at = (name) => (dir ? `${dir}/${name}` : name);
-  const choice = r.int(16);
+  const choice = r.int(17);
   switch (choice) {
     case 0: write(at('AGENTS.md'), body(r)); break;
     case 1: write(at('AGENTS.override.md'), r.chance(0.3) ? '  \n' : body(r)); break;
@@ -89,7 +89,8 @@ function mutate(r, root) {
     case 8: write(r.pick(['docs/style.md', 'src/notes.md', 'node_modules/pkg/readme.md']), withRefs(r, 'docs', body(r))); break;
     case 9: write('docs/loop.md', 'Back to @CLAUDE.md and @docs/loop.md'); break;
     case 10: write(at(r.pick(['index.ts', 'main.js', 'Makefile', 'README.md', 'x.py'])), `${r.int(1000)}`); break;
-    case 11: link(at(r.pick(['AGENTS.md', 'CLAUDE.md', 'style-link.md'])), r.pick(['docs/style.md', '../docs/style.md', 'docs', 'nowhere.md', 'self-loop'])); break;
+    case 16: link(r.pick(['.cursor/rules/linked.mdc', '.github/instructions/linked.instructions.md', 'frontend/.cursor/rules/l.mdc']), r.pick(['../../docs/style.md', '../../../docs/style.md', '../../AGENTS.md', 'nowhere.mdc'])); break;
+    case 11: link(at(r.pick(['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', 'style-link.md'])), r.pick(['docs/style.md', '../docs/style.md', 'docs', 'nowhere.md', 'self-loop'])); break;
     case 12: link(r.pick(['self-loop', 'loop-a']), r.pick(['self-loop', 'loop-b', 'loop-a'])); break;
     case 13: link(r.pick(['linkdir', 'src/linked']), r.pick(['docs', '../docs', 'src', 'nothing'])); break;
     case 14: {
@@ -126,7 +127,7 @@ export function randomRepo(seed, { commits = 4, stepsPerCommit = 6 } = {}) {
   for (let c = 0; c < commits; c += 1) {
     for (let s = 0; s < (c === 0 ? stepsPerCommit * 3 : stepsPerCommit); s += 1) mutate(r, root);
     sh(root, ['add', '-A']);
-    if (c === 0 && r.chance(0.3)) {
+    if (c === 0 && r.chance(0.5)) {
       // A gitlink entry without a real submodule: a clean checkout shows an empty directory.
       sh(root, ['update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},vendor/sub`]);
     }

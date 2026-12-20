@@ -7,6 +7,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { blastRadius } from '../src/blast.js';
+import { explain } from '../src/analyze.js';
+import { treeView } from '../src/git.js';
 import { headline, renderBlastMarkdown, renderBlastText } from '../src/blast-render.js';
 import { sh } from './support/random-repo.js';
 
@@ -115,6 +117,19 @@ test('renaming AGENTS.md to AGENTS.override.md with identical text is provenance
   assert.equal(codex.affected, true);
   assert.deepEqual(result.instructionFiles, [{ status: 'R', from: 'AGENTS.md', path: 'AGENTS.override.md' }]);
   assert.match(headline(result), /Codex sources moved without text change for 5 tracked files\./u);
+  // Rename detection must not depend on the user's diff.renames setting.
+  sh(repo.root, ['config', 'diff.renames', 'false']);
+  const again = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
+  assert.deepEqual(again.instructionFiles, [{ status: 'R', from: 'AGENTS.md', path: 'AGENTS.override.md' }]);
+});
+
+test('an instruction file renamed to a non-instruction name is still listed', async (t) => {
+  const repo = history(t, [
+    { ...BASE_FILES, 'CLAUDE.md': '- keep this long line so rename detection pairs the files\n- and this one' },
+    { 'CLAUDE.md': null, 'notes/old-claude.md': '- keep this long line so rename detection pairs the files\n- and this one' }
+  ]);
+  const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
+  assert.deepEqual(result.instructionFiles, [{ status: 'R', from: 'CLAUDE.md', path: 'notes/old-claude.md' }]);
 });
 
 test('moving the root AGENTS.md into src is provenance below src and text loss elsewhere', async (t) => {
@@ -191,6 +206,58 @@ test('a new @reference that leaves the repository is unverifiable, not unaffecte
   const relinked = await blastRadius({ root: moved.root, base: moved.oids[0], head: moved.oids[1] });
   assert.equal(agentOf(relinked, 'claude').counts.text, 0);
   assert.equal(agentOf(relinked, 'claude').counts.unverifiable, 0, 'same reference, same outcome: unsafe both times');
+});
+
+test('a reference retargeted from a missing file to an outside link is unverifiable', { skip: process.platform === 'win32' }, async (t) => {
+  const repo = history(t, [
+    { ...BASE_FILES, 'CLAUDE.md': 'Read @docs/x.md', 'docs/x.md': { link: 'nowhere.md' } },
+    { 'docs/x.md': { link: '../../outside.md' } }
+  ]);
+  const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
+  const claude = agentOf(result, 'claude');
+  assert.equal(claude.counts.text, 0, 'nothing readable changed');
+  assert.equal(claude.counts.unverifiable, result.targets);
+});
+
+test('an outside-pointing AGENTS.override.md still shadows AGENTS.md in its directory', { skip: process.platform === 'win32' }, async (t) => {
+  const repo = history(t, [{ ...BASE_FILES, 'src/AGENTS.md': 'visible rules', 'src/AGENTS.override.md': { link: '../../elsewhere.md' } }]);
+  // The outside file must exist: when it does not, the working tree treats the
+  // link as absent (the declared divergence in docs/BLAST_RADIUS.md).
+  const outsideFile = path.join(repo.root, '..', 'elsewhere.md');
+  fs.writeFileSync(outsideFile, 'OUTSIDE');
+  t.after(() => fs.rmSync(outsideFile, { force: true }));
+  for (const view of [undefined, await treeView(repo.root, repo.oids[0])]) {
+    const result = await explain({ agent: 'codex', root: repo.root, target: path.join(repo.root, 'src/auth/login.ts'), view, targetIsFile: true });
+    assert.deepEqual(result.sources, [], 'the agent would read the override, not AGENTS.md');
+    assert.deepEqual(result.unsafeSources, [{ path: 'src/AGENTS.override.md', reason: 'resolves outside repository' }]);
+  }
+});
+
+test('commit view: submodules are empty directories and symlinked rule files are not listed', { skip: process.platform === 'win32' }, async (t) => {
+  const repo = history(t, [{
+    '.cursor/rules/real.mdc': '---\nalwaysApply: true\n---\nreal',
+    '.cursor/rules/linked.mdc': { link: 'real.mdc' },
+    'src/a.ts': 'x'
+  }]);
+  sh(repo.root, ['update-index', '--add', '--cacheinfo', `160000,${'3'.repeat(40)},vendor/lib`]);
+  sh(repo.root, ['commit', '-q', '-m', 'gitlink']);
+  const tree = await treeView(repo.root, sh(repo.root, ['rev-parse', 'HEAD']).trim());
+  const sub = path.join(repo.root, 'vendor/lib');
+  assert.equal(await tree.exists(sub), true);
+  assert.equal(await tree.isDirectory(sub), true);
+  assert.equal(await tree.isFile(sub), false);
+  assert.deepEqual(await tree.walk(sub), []);
+  const rules = (await tree.walk(repo.root)).map((file) => path.relative(repo.root, file).split(path.sep).join('/')).sort();
+  assert.deepEqual(rules, ['.cursor/rules/real.mdc', 'src/a.ts']);
+  const cursor = await explain({ agent: 'cursor', root: repo.root, target: path.join(repo.root, 'src/a.ts'), view: tree, targetIsFile: true });
+  assert.deepEqual(cursor.sources.map((source) => source.path), ['.cursor/rules/real.mdc']);
+});
+
+test('SARIF reports the running version', async () => {
+  const { scanToSarif } = await import('../src/report.js');
+  const { VERSION } = await import('../src/constants.js');
+  const sarif = scanToSarif({ issues: [] });
+  assert.equal(sarif.runs[0].tool.driver.version, VERSION);
 });
 
 test('a directory @reference no longer aborts the run', async (t) => {
@@ -301,6 +368,13 @@ test('CLI: formats, exit codes and argument errors', async (t) => {
 
   assert.equal((await run(['blast-radius', '--base', 'HEAD~2', '--fail-on-change'], repo.root)).code, 1);
   assert.equal((await run(['blast-radius', '--base', 'HEAD~1', '--fail-on-change'], repo.root)).code, 0, 'unrelated change only');
+  fs.mkdirSync(path.join(repo.root, '.cursor/rules'), { recursive: true });
+  fs.writeFileSync(path.join(repo.root, '.cursor/rules/maybe.mdc'), '---\ndescription: "db"\n---\nmaybe');
+  sh(repo.root, ['add', '-A']);
+  sh(repo.root, ['commit', '-q', '-m', 'conditional only']);
+  const conditional = await run(['blast-radius', '--base', 'HEAD~1', '--fail-on-change', '--format', 'json'], repo.root);
+  assert.equal(conditional.code, 0, 'conditional-only change must not fail the gate');
+  assert.ok(JSON.parse(conditional.stdout).agents.find((item) => item.agent === 'cursor').counts.conditional > 0);
 
   const missing = await run(['blast-radius'], repo.root);
   assert.equal(missing.code, 2);
