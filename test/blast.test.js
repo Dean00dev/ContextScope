@@ -267,6 +267,28 @@ test('commit view: submodules are empty directories and symlinked rule files are
   assert.deepEqual(cursor.sources.map((source) => source.path), ['.cursor/rules/real.mdc']);
 });
 
+test('commit view: an outside link is present, a path below an outside directory is absent', { skip: process.platform === 'win32' }, async (t) => {
+  const repo = history(t, [{ 'linkdir': { link: '../somewhere' }, 'leak.md': { link: '../somewhere/file.md' }, 'chain.md': { link: 'leak.md' }, 'a.ts': '' }]);
+  const tree = await treeView(repo.root, repo.oids[0]);
+  const at = (rel) => path.join(repo.root, rel);
+  assert.equal(await tree.exists(at('leak.md')), true, 'tracked link pointing outside is present');
+  assert.equal(await tree.exists(at('chain.md')), true, 'link to such a link is present too');
+  assert.equal(await tree.exists(at('linkdir')), true);
+  assert.equal(await tree.exists(at('linkdir/AGENTS.md')), false, 'nothing is known below an outside directory');
+  assert.equal(await tree.isFile(at('leak.md')), false);
+  const codex = await explain({ agent: 'codex', root: repo.root, target: at('linkdir/x.ts'), view: tree, targetIsFile: true });
+  assert.deepEqual(codex.unsafeSources, []);
+});
+
+test('Cursor rules under node_modules are ignored in both views', async (t) => {
+  const repo = history(t, [{ 'node_modules/pkg/.cursor/rules/vendor.mdc': '---\nalwaysApply: true\n---\nvendor rule', 'node_modules/pkg/index.js': '', 'src/a.js': '' }]);
+  for (const view of [undefined, await treeView(repo.root, repo.oids[0])]) {
+    const result = await explain({ agent: 'cursor', root: repo.root, target: path.join(repo.root, 'node_modules/pkg/index.js'), view, targetIsFile: true });
+    assert.deepEqual(result.sources, []);
+    assert.deepEqual(result.conditional, []);
+  }
+});
+
 test('SARIF reports the running version', async () => {
   const { scanToSarif } = await import('../src/report.js');
   const { VERSION } = await import('../src/constants.js');
