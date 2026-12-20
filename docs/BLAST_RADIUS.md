@@ -110,3 +110,5 @@ Fix: a reference that resolves to something other than a regular file is reporte
 3. **`unverifiable` class (found in hostile self-review).** After change 1, a pull request that added `AGENTS.md` as a symlink to a file outside the repository was correctly not read, but it was reported as "Codex unaffected". The real agent may follow that link. Reporting "unaffected" for something the tool deliberately didn't look at is false assurance.
 
    New class, checked right after `text`: `unverifiable`. The set of unread sources (`unsafeSources`) or unread references (`unsafeReferences`, including `~/` home references and references that leave the repository) differs. It counts as affected. The order is now `text`, `unverifiable`, `provenance`, `conditional`, `unchanged`. A reference whose target changes outside the repository while its own text doesn't is still invisible. That's stated under Limits.
+
+4. **G-1 count correction.** G-1 says "all twelve existing tests". There were 11. `node --test` reported 12 because it also loads `test/helpers.js` as a test file. The gate is unchanged: all 11 still pass, unmodified.
