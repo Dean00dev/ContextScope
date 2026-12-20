@@ -38,6 +38,8 @@ export const MUTANTS = [
   ['M23', 'src/blast-render.js', "const fence = '`'.repeat(longest + 1);", "const fence = '`';", 'code-span fence not widened'],
   ['M24', 'src/cli.js', 'return options.failOnChange && result.agents.some((item) => item.affected) ? 1 : 0;', 'return options.failOnChange && result.agents.some((item) => item.changes.length) ? 1 : 0;', 'fail-on-change counts conditional'],
   ['M25', 'src/git.js', "['diff', '--name-status', '-z', '-M', '--no-ext-diff', '--no-textconv', base, head, '--']", "['diff', '--name-status', '-z', '--no-ext-diff', '--no-textconv', base, head, '--']", 'rename detection off'],
+  ['M27', 'src/blast.js', 'if (before.unverifiable !== after.unverifiable) return CHANGE.UNVERIFIABLE;', '', 'unread outside sources reported as unaffected'],
+  ['M28', 'src/blast.js', "...(profile.unsafeReferences ?? []).map((item) => `reference\\0${item.source}\\0${item.ref}`)", '', 'unsafe references ignored'],
   ['M26', 'src/references.js', "      if (state.status === 'outside') {", "      if (false) {", 'outside reference read']
 ];
 

@@ -64,7 +64,9 @@ async function naive(repoRoot, base, head) {
         const a = await explain({ agent, root: before.dir, target: path.join(before.dir, rel), targetIsFile: true });
         const b = await explain({ agent, root: after.dir, target: path.join(after.dir, rel), targetIsFile: true });
         let change = 'unchanged';
+        const unread = (x) => [...x.unsafeSources.map((u) => `s:${u.path}`), ...x.unsafeReferences.map((u) => `r:${u.source}:${u.ref}`)].sort().join('|');
         if (effectiveText(a) !== effectiveText(b)) change = 'text';
+        else if (unread(a) !== unread(b)) change = 'unverifiable';
         else if (a.sources.map((s) => s.path).join('\0') !== b.sources.map((s) => s.path).join('\0')) change = 'provenance';
         else {
           const cond = (x) => x.conditional.map((s) => `${s.path}\0${s.content}`).sort().join('\0\0');

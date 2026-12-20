@@ -6,6 +6,7 @@ import { changedPaths, mergeBase, resolveCommit, treeView } from './git.js';
 
 export const CHANGE = Object.freeze({
   TEXT: 'text',
+  UNVERIFIABLE: 'unverifiable',
   PROVENANCE: 'provenance',
   CONDITIONAL: 'conditional',
   UNCHANGED: 'unchanged'
@@ -18,6 +19,12 @@ const DIRECTORY_SCOPED = new Set([AGENTS.CODEX, AGENTS.CLAUDE, AGENTS.GEMINI]);
 function fingerprint(profile) {
   return {
     text: effectiveText(profile),
+    // Sources the engine refused to read (outside the repository). The agent
+    // itself may read them, so a change here is reported, not hidden.
+    unverifiable: JSON.stringify([
+      ...(profile.unsafeSources ?? []).map((item) => `source\0${item.path}`),
+      ...(profile.unsafeReferences ?? []).map((item) => `reference\0${item.source}\0${item.ref}`)
+    ].sort()),
     provenance: JSON.stringify(profile.sources.map((source) => source.path)),
     conditional: JSON.stringify(profile.conditional.map((source) => [source.path, source.content]).sort())
   };
@@ -25,6 +32,7 @@ function fingerprint(profile) {
 
 export function classifyChange(before, after) {
   if (before.text !== after.text) return CHANGE.TEXT;
+  if (before.unverifiable !== after.unverifiable) return CHANGE.UNVERIFIABLE;
   if (before.provenance !== after.provenance) return CHANGE.PROVENANCE;
   if (before.conditional !== after.conditional) return CHANGE.CONDITIONAL;
   return CHANGE.UNCHANGED;
@@ -66,7 +74,7 @@ export async function blastRadius({ root, base, head = 'HEAD', useMergeBase = fa
   const after = resolver(headView, root);
   const agents = [];
   for (const agent of AGENT_LIST) {
-    const counts = { [CHANGE.TEXT]: 0, [CHANGE.PROVENANCE]: 0, [CHANGE.CONDITIONAL]: 0, [CHANGE.UNCHANGED]: 0 };
+    const counts = { [CHANGE.TEXT]: 0, [CHANGE.UNVERIFIABLE]: 0, [CHANGE.PROVENANCE]: 0, [CHANGE.CONDITIONAL]: 0, [CHANGE.UNCHANGED]: 0 };
     const changed = [];
     for (const rel of targets) {
       const change = classifyChange(await before(agent, rel), await after(agent, rel));
@@ -77,7 +85,7 @@ export async function blastRadius({ root, base, head = 'HEAD', useMergeBase = fa
     agents.push({
       agent,
       certainty,
-      affected: counts[CHANGE.TEXT] + counts[CHANGE.PROVENANCE] > 0,
+      affected: counts[CHANGE.TEXT] + counts[CHANGE.UNVERIFIABLE] + counts[CHANGE.PROVENANCE] > 0,
       counts,
       changes: changed
     });

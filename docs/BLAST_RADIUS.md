@@ -83,6 +83,7 @@ Fix: a reference that resolves to something other than a regular file is reporte
 - Per-path comparison, not per file identity (see Target set).
 - Profiles marked `partial` or `conditional` stay so. A change detected in a modelled instruction set isn't proof the agent behaves differently, and "unaffected" is only as complete as the profile.
 - Case-insensitive filesystems: the commit view is case-sensitive, like Git.
+- Anything outside the repository is never read, so a change *behind* an unchanged outside link or home reference is invisible. Only adding, removing or retargeting such sources is reported (`unverifiable`).
 - Blobs over 16 MiB that a profile needs to read are an error, not a silent truncation.
 
 ## Acceptance gate (self-review edition)
@@ -105,3 +106,7 @@ Fix: a reference that resolves to something other than a regular file is reporte
    Refined rule: a tracked symlink that itself points outside, directly or through further links, is present and unsafe. A path whose own components continue below an outside directory is absent, because the commit says nothing about it.
 
    Remaining declared divergence: such a path is absent in the commit view, while on a machine where the outside file exists, the working-tree view reports it as unsafe. Neither view reads outside content. G-2 checks that property on every comparison.
+
+3. **`unverifiable` class (found in hostile self-review).** After change 1, a pull request that added `AGENTS.md` as a symlink to a file outside the repository was correctly not read, but it was reported as "Codex unaffected". The real agent may follow that link. Reporting "unaffected" for something the tool deliberately didn't look at is false assurance.
+
+   New class, checked right after `text`: `unverifiable`. The set of unread sources (`unsafeSources`) or unread references (`unsafeReferences`, including `~/` home references and references that leave the repository) differs. It counts as affected. The order is now `text`, `unverifiable`, `provenance`, `conditional`, `unchanged`. A reference whose target changes outside the repository while its own text doesn't is still invisible. That's stated under Limits.

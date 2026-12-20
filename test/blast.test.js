@@ -179,6 +179,20 @@ test('a new override shadows AGENTS.md in its directory, and an empty override s
   assert.equal(changesOf(second, 'codex')['src/auth/login.ts'], 'text', 'empty override drops src/AGENTS.md, matching explain');
 });
 
+test('a new @reference that leaves the repository is unverifiable, not unaffected', async (t) => {
+  const repo = history(t, [{ ...BASE_FILES, 'CLAUDE.md': 'rules' }, { 'CLAUDE.md': 'rules\nAlso @~/.secrets/prompt.md' }]);
+  const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
+  const claude = agentOf(result, 'claude');
+  assert.equal(claude.counts.text, result.targets, 'the CLAUDE.md text itself changed');
+  const same = history(t, [{ ...BASE_FILES, 'CLAUDE.md': 'rules @~/a.md' }, { 'CLAUDE.md': 'rules @~/b.md' }]);
+  const swapped = await blastRadius({ root: same.root, base: same.oids[0], head: same.oids[1] });
+  assert.equal(agentOf(swapped, 'claude').counts.text, swapped.targets);
+  const moved = history(t, [{ ...BASE_FILES, 'CLAUDE.md': 'Read @docs/x.md', 'docs/x.md': { link: '../../outside-a.md' } }, { 'docs/x.md': { link: '../../outside-b.md' } }]);
+  const relinked = await blastRadius({ root: moved.root, base: moved.oids[0], head: moved.oids[1] });
+  assert.equal(agentOf(relinked, 'claude').counts.text, 0);
+  assert.equal(agentOf(relinked, 'claude').counts.unverifiable, 0, 'same reference, same outcome: unsafe both times');
+});
+
 test('a directory @reference no longer aborts the run', async (t) => {
   const repo = history(t, [{ ...BASE_FILES, 'CLAUDE.md': 'old' }, { 'CLAUDE.md': 'See @docs for details' }]);
   const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
@@ -191,8 +205,12 @@ test('a symlinked instruction file pointing outside the repository is never read
   fs.writeFileSync(path.join(outside, 'key'), 'PRIVATE-KEY-MATERIAL');
   const repo = history(t, [{ ...BASE_FILES }, { 'AGENTS.md': { link: path.join(outside, 'key') }, 'CLAUDE.md': { link: '../../etc/passwd' } }]);
   const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
-  assert.equal(agentOf(result, 'codex').affected, false);
-  assert.equal(agentOf(result, 'claude').affected, false);
+  // Not read, but never reported as "unaffected": the agent itself would follow the link.
+  assert.equal(agentOf(result, 'codex').counts.unverifiable, result.targets);
+  assert.equal(agentOf(result, 'codex').counts.text, 0);
+  assert.equal(agentOf(result, 'codex').affected, true);
+  assert.equal(agentOf(result, 'claude').affected, true);
+  assert.match(headline(result), /Codex outside-repository sources changed and were not read for 6 tracked files\./u);
   const cli = await run(['blast-radius', '--base', repo.oids[0], '--format', 'json'], repo.root);
   assert.equal(cli.code, 0);
   assert.ok(!cli.stdout.includes('PRIVATE-KEY-MATERIAL'));

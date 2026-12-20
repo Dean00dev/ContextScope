@@ -1,5 +1,7 @@
 const DISPLAY = Object.freeze({ codex: 'Codex', claude: 'Claude', copilot: 'Copilot', cursor: 'Cursor', gemini: 'Gemini' });
 const EXAMPLES = 20;
+const SYMBOL = Object.freeze({ text: '~', unverifiable: '!', provenance: '>' });
+const WORD = Object.freeze({ text: 'text', unverifiable: 'not read', provenance: 'moved' });
 const BOUNDARY = 'ContextScope compares the modelled repository instruction sets of two commits. It does not show that a model will behave differently.';
 
 // Paths come from the repository and may hold control characters or
@@ -33,12 +35,12 @@ export function headline(result) {
   else parts.push('No instruction-surface files changed.');
   for (const item of result.agents) {
     const name = DISPLAY[item.agent] ?? item.agent;
-    const { text, provenance } = item.counts;
-    if (text) {
-      parts.push(`Effective ${name} instructions changed for ${plural(text, 'tracked file')}${provenance ? `; sources moved without text change for ${provenance} more` : ''}.`);
-    } else if (provenance) {
-      parts.push(`${name} sources moved without text change for ${plural(provenance, 'tracked file')}.`);
-    } else parts.push(`${name} unaffected.`);
+    const { text, unverifiable, provenance } = item.counts;
+    const clauses = [];
+    if (text) clauses.push(`Effective ${name} instructions changed for ${plural(text, 'tracked file')}`);
+    if (unverifiable) clauses.push(`${text ? 'outside-repository sources changed and were not read for' : `${name} outside-repository sources changed and were not read for`} ${text ? unverifiable : plural(unverifiable, 'tracked file')}${text ? ' more' : ''}`);
+    if (provenance) clauses.push(`${text || unverifiable ? `sources moved without text change for ${provenance} more` : `${name} sources moved without text change for ${plural(provenance, 'tracked file')}`}`);
+    parts.push(clauses.length ? `${clauses.join('; ')}.` : `${name} unaffected.`);
   }
   return parts.join(' ');
 }
@@ -59,19 +61,19 @@ export function renderBlastText(result) {
   }
   lines.push('', headline(result), '');
   const pad = (value, width) => String(value).padEnd(width);
-  lines.push(`${pad('Agent', 9)} ${pad('Text', 6)} ${pad('Moved', 6)} ${pad('Cond.', 6)} Certainty`);
-  lines.push('-'.repeat(44));
+  lines.push(`${pad('Agent', 9)} ${pad('Text', 6)} ${pad('Unread', 7)} ${pad('Moved', 6)} ${pad('Cond.', 6)} Certainty`);
+  lines.push('-'.repeat(52));
   for (const item of result.agents) {
-    lines.push(`${pad(item.agent, 9)} ${pad(item.counts.text, 6)} ${pad(item.counts.provenance, 6)} ${pad(item.counts.conditional, 6)} ${item.certainty}`);
+    lines.push(`${pad(item.agent, 9)} ${pad(item.counts.text, 6)} ${pad(item.counts.unverifiable, 7)} ${pad(item.counts.provenance, 6)} ${pad(item.counts.conditional, 6)} ${item.certainty}`);
   }
   for (const item of result.agents) {
     const shown = item.changes.filter((change) => change.change !== 'conditional');
     if (!shown.length) continue;
     lines.push('', `${DISPLAY[item.agent]}:`);
-    for (const change of shown.slice(0, EXAMPLES)) lines.push(`  ${change.change === 'text' ? '~' : '>'} ${printable(change.path)}`);
+    for (const change of shown.slice(0, EXAMPLES)) lines.push(`  ${SYMBOL[change.change]} ${printable(change.path)}`);
     if (shown.length > EXAMPLES) lines.push(`  … ${shown.length - EXAMPLES} more (use --format json for all)`);
   }
-  lines.push('', 'Key: ~ instruction text changed · > same text, different source files · Cond. = only not-proven-active rules changed', BOUNDARY);
+  lines.push('', 'Key: ~ instruction text changed · ! sources outside the repository changed (not read) · > same text, different source files · Cond. = only not-proven-active rules changed', BOUNDARY);
   return `${lines.join('\n')}\n`;
 }
 
@@ -89,15 +91,15 @@ export function renderBlastMarkdown(result) {
     for (const file of result.instructionFiles) lines.push(`- \`${file.status}\` ${file.from ? `${code(file.from)} → ` : ''}${code(file.path)}`);
     lines.push('');
   }
-  lines.push('## Per agent', '', '| Agent | Text changed | Sources moved | Conditional only | Certainty |', '| --- | ---: | ---: | ---: | --- |');
+  lines.push('## Per agent', '', '| Agent | Text changed | Outside, not read | Sources moved | Conditional only | Certainty |', '| --- | ---: | ---: | ---: | ---: | --- |');
   for (const item of result.agents) {
-    lines.push(`| ${DISPLAY[item.agent]} | ${item.counts.text} | ${item.counts.provenance} | ${item.counts.conditional} | ${item.certainty} |`);
+    lines.push(`| ${DISPLAY[item.agent]} | ${item.counts.text} | ${item.counts.unverifiable} | ${item.counts.provenance} | ${item.counts.conditional} | ${item.certainty} |`);
   }
   for (const item of result.agents) {
     const shown = item.changes.filter((change) => change.change !== 'conditional');
     if (!shown.length) continue;
     lines.push('', `<details><summary>${DISPLAY[item.agent]}: ${plural(shown.length, 'file')}</summary>`, '');
-    for (const change of shown.slice(0, 100)) lines.push(`- ${change.change === 'text' ? 'text' : 'moved'} — ${code(change.path)}`);
+    for (const change of shown.slice(0, 100)) lines.push(`- ${WORD[change.change]} — ${code(change.path)}`);
     if (shown.length > 100) lines.push(`- … ${shown.length - 100} more`);
     lines.push('', '</details>');
   }
