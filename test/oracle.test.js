@@ -19,7 +19,7 @@ function seeds() {
   return Array.from({ length: SEEDS }, (_, i) => FIRST_SEED + i);
 }
 
-test(`G-2: commit view matches working-tree engine on clean checkouts (${SEEDS} repositories)`, { skip: SEEDS === 0 && 'ORACLE_SEEDS=0' }, async () => {
+test(`G-2: commit view matches working-tree engine on clean checkouts (${SEEDS} repositories)`, { skip: (SEEDS === 0 && 'ORACLE_SEEDS=0') || (process.platform === 'win32' && 'the generator relies on symlinks') }, async () => {
   let comparisons = 0;
   for (const seed of seeds()) {
     const repo = randomRepo(seed);
@@ -83,7 +83,7 @@ async function naive(repoRoot, base, head) {
   }
 }
 
-test(`G-3: blast radius equals a naive per-file, per-agent comparison (${SEEDS} repositories)`, { skip: SEEDS === 0 && 'ORACLE_SEEDS=0' }, async () => {
+test(`G-3: blast radius equals a naive per-file, per-agent comparison (${SEEDS} repositories)`, { skip: (SEEDS === 0 && 'ORACLE_SEEDS=0') || (process.platform === 'win32' && 'the generator relies on symlinks') }, async () => {
   let pairs = 0;
   let nonTrivial = 0;
   for (const seed of seeds()) {

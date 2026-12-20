@@ -208,7 +208,7 @@ test('a new override shadows AGENTS.md in its directory, and an empty override s
   assert.equal(changesOf(second, 'codex')['src/auth/login.ts'], 'text', 'empty override drops src/AGENTS.md, matching explain');
 });
 
-test('a new @reference that leaves the repository is unverifiable, not unaffected', async (t) => {
+test('a new @reference that leaves the repository is unverifiable, not unaffected', { skip: process.platform === 'win32' }, async (t) => {
   const repo = history(t, [{ ...BASE_FILES, 'CLAUDE.md': 'rules' }, { 'CLAUDE.md': 'rules\nAlso @~/.secrets/prompt.md' }]);
   const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
   const claude = agentOf(result, 'claude');
@@ -380,7 +380,7 @@ test('no hook, external diff or textconv driver runs', { skip: process.platform 
   assert.equal(fs.existsSync(marker), false);
 });
 
-test('repository-controlled path names cannot forge lines or break Markdown code spans', async (t) => {
+test('repository-controlled path names cannot forge lines or break Markdown code spans', { skip: process.platform === 'win32' && 'Windows forbids these file names' }, async (t) => {
   const nasty = 'src/a\nFAKE LINE\u001b[31m`x`.ts';
   const repo = history(t, [{ 'AGENTS.md': 'v1', [nasty]: 'x' }, { 'AGENTS.md': 'v2' }]);
   const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
