@@ -1,6 +1,6 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
-import { exists, isWithin, relative } from './paths.js';
+import { isWithin, relative } from './paths.js';
+import { fsView, inspect } from './view.js';
 
 function stripCode(text) {
   return text.replace(/```[\s\S]*?```/gu, '').replace(/`[^`]*`/gu, '');
@@ -14,7 +14,7 @@ export function extractAtReferences(text) {
   return [...new Set(refs)];
 }
 
-export async function resolveReferences({ root, sourceFile, text, allowHome = false, maxDepth = 5 }) {
+export async function resolveReferences({ root, sourceFile, text, allowHome = false, maxDepth = 5, view = fsView(root) }) {
   const seen = new Set();
   const imported = [];
   const missing = [];
@@ -37,17 +37,20 @@ export async function resolveReferences({ root, sourceFile, text, allowHome = fa
       const key = candidate;
       if (seen.has(key)) continue;
       seen.add(key);
-      if (!(await exists(candidate))) {
+      const state = await inspect(view, candidate, 'file');
+      if (state.status === 'missing') {
         missing.push({ source: relative(root, file), ref, resolved: relative(root, candidate) });
         continue;
       }
-      const rootReal = await fs.realpath(root);
-      const candidateReal = await fs.realpath(candidate);
-      if (!isWithin(rootReal, candidateReal)) {
+      if (state.status === 'outside') {
         unsafe.push({ source: relative(root, file), ref, reason: 'reference resolves through a symlink outside repository' });
         continue;
       }
-      const child = await fs.readFile(candidateReal, 'utf8');
+      if (state.status === 'not-file') {
+        missing.push({ source: relative(root, file), ref, resolved: relative(root, candidate), reason: 'not a file' });
+        continue;
+      }
+      const child = await view.readFile(candidate);
       imported.push({ path: relative(root, candidate), content: child, depth });
       await visit(candidate, child, depth + 1);
     }

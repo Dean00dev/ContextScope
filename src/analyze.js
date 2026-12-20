@@ -10,8 +10,8 @@ export function effectiveText(profile) {
   return profile.sources.map((source) => source.instructionContent ?? source.content).join('\n\n');
 }
 
-export async function explain({ agent, root, target }) {
-  const profile = await resolveProfile(agent, root, target);
+export async function explain({ agent, root, target, view, targetIsFile }) {
+  const profile = await resolveProfile(agent, root, target, { view, targetIsFile });
   const text = effectiveText(profile);
   return {
     ...profile,
@@ -20,7 +20,8 @@ export async function explain({ agent, root, target }) {
     approxTokens: countApproxTokens(text),
     instructionLines: normalizedInstructionLines(text).length,
     missingReferences: profile.missingReferences ?? [],
-    unsafeReferences: profile.unsafeReferences ?? []
+    unsafeReferences: profile.unsafeReferences ?? [],
+    unsafeSources: profile.unsafeSources ?? []
   };
 }
 
@@ -41,7 +42,7 @@ export function diffExplanations(a, b) {
   return { agents: [a.agent, b.agent], target: a.target, parity, shared, onlyA, onlyB };
 }
 
-function classifyInstructionFile(rel) {
+export function classifyInstructionFile(rel) {
   if (/(^|\/)AGENTS(?:\.override)?\.md$/u.test(rel)) return 'codex/agents';
   if (/(^|\/)CLAUDE\.md$/u.test(rel)) return 'claude';
   if (/(^|\/)GEMINI\.md$/u.test(rel)) return 'gemini';
@@ -86,6 +87,8 @@ export async function scanRepository(root) {
         const candidateReal = await fs.realpath(candidate);
         if (!isWithin(rootReal, candidateReal)) {
           issues.push({ level: 'warning', code: 'reference-escape', path: rel, message: `reference resolves outside repository: @${ref}` });
+        } else if (!(await fs.stat(candidate)).isFile()) {
+          issues.push({ level: 'warning', code: 'missing-reference', path: rel, message: `referenced path is not a file: @${ref}` });
         }
       } catch {
         issues.push({ level: 'warning', code: 'missing-reference', path: rel, message: `referenced file is missing: @${ref}` });

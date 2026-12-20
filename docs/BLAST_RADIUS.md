@@ -96,4 +96,6 @@ Fix: a reference that resolves to something other than a regular file is reporte
 
 ## Changes after freeze
 
-None yet.
+1. **Outside-repository instruction sources (security).** Found while designing the view layer: when an instruction file such as `AGENTS.md`, `CLAUDE.md` or `.github/copilot-instructions.md` was a symlink to a file outside the repository, `explain`, `matrix` and `diff` read it, and `explain --json` printed its contents. `scan` and the GitHub Action weren't affected because they skip symlinks.
+
+   New rule, enforced in both views: a file a profile would read, or a directory it would list, whose real path leaves the repository isn't read. It's reported in the profile's `unsafeSources` with reason "resolves outside repository". The outside-link rule for the commit view now covers instruction sources as well as `@` references.
