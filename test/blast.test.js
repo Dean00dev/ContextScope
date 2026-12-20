@@ -182,6 +182,20 @@ test('widening an applyTo glob makes newly matched files text changes', async (t
   assert.equal(copilot['src/auth/login.ts'], undefined);
 });
 
+test('glob rules are resolved per file, not per directory', async (t) => {
+  const copilotRule = (text) => `---\napplyTo: "**/*.ts"\n---\n${text}`;
+  const cursorRule = (text) => `---\nglobs: "**/*.js"\nalwaysApply: false\n---\n${text}`;
+  const repo = history(t, [
+    { 'pkg/a.ts': '', 'pkg/b.js': '', '.github/instructions/ts.instructions.md': copilotRule('v1'), '.cursor/rules/js.mdc': cursorRule('v1') },
+    { '.github/instructions/ts.instructions.md': copilotRule('v2'), '.cursor/rules/js.mdc': cursorRule('v2') }
+  ]);
+  const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
+  assert.equal(changesOf(result, 'copilot')['pkg/a.ts'], 'text');
+  assert.equal(changesOf(result, 'copilot')['pkg/b.js'], 'conditional');
+  assert.equal(changesOf(result, 'cursor')['pkg/b.js'], 'text');
+  assert.equal(changesOf(result, 'cursor')['pkg/a.ts'], 'conditional');
+});
+
 test('a new override shadows AGENTS.md in its directory, and an empty override still shadows', async (t) => {
   const repo = history(t, [
     { ...BASE_FILES, 'src/AGENTS.md': 'src rules' },
@@ -294,6 +308,11 @@ test('targets are files: a path that was a directory at base is resolved as a fi
   const result = await blastRadius({ root: repo.root, base: repo.oids[0], head: repo.oids[1] });
   assert.equal(changesOf(result, 'codex')['tools/Makefile'], undefined);
   assert.equal(result.removedTargets, 1);
+  // Same, with the extensionless file as the only file in its directory, so it
+  // is the first target resolved there and the per-directory cache cannot mask it.
+  const alone = history(t, [{ 'bin/run/AGENTS.md': 'was a directory' }, { 'bin/run/AGENTS.md': null, 'bin/run': '#!/bin/sh' }]);
+  const solo = await blastRadius({ root: alone.root, base: alone.oids[0], head: alone.oids[1] });
+  assert.deepEqual(changesOf(solo, 'codex'), {});
 });
 
 test('submodules are not targets and uncommitted edits are invisible', async (t) => {
