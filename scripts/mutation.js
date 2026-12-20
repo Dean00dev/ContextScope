@@ -13,12 +13,12 @@ const seeds = args.includes('--seeds') ? args[args.indexOf('--seeds') + 1] : '6'
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 
 export const MUTANTS = [
-  ['M01', 'src/blast.js', 'if (before.text !== after.text) return CHANGE.TEXT;\n  if (before.provenance !== after.provenance) return CHANGE.PROVENANCE;', 'if (before.provenance !== after.provenance) return CHANGE.PROVENANCE;\n  if (before.text !== after.text) return CHANGE.TEXT;', 'provenance checked before text'],
+  ['M01', 'src/blast.js', 'if (before.text !== after.text) return CHANGE.TEXT;', 'if (before.text !== after.text && before.provenance === after.provenance) return CHANGE.TEXT;', 'text change masked when sources also moved'],
   ['M02', 'src/blast.js', 'if (before.conditional !== after.conditional) return CHANGE.CONDITIONAL;', '', 'conditional changes ignored'],
   ['M03', 'src/blast.js', 'DIRECTORY_SCOPED.has(agent) ?', 'true ?', 'glob profiles cached per directory'],
   ['M04', 'src/blast.js', '`${agent}\\0dir\\0${path.posix.dirname(rel)}`', '`${agent}\\0dir\\0`', 'one cache entry per agent'],
   ['M05', 'src/blast.js', "provenance: JSON.stringify(profile.sources.map((source) => source.path)),", 'provenance: String(profile.sources.length),', 'provenance compares counts only'],
-  ['M06', 'src/blast.js', 'affected: counts[CHANGE.TEXT] + counts[CHANGE.PROVENANCE] > 0,', 'affected: counts[CHANGE.TEXT] + counts[CHANGE.PROVENANCE] + counts[CHANGE.CONDITIONAL] > 0,', 'conditional-only marks agent affected'],
+  ['M06', 'src/blast.js', 'affected: counts[CHANGE.TEXT] + counts[CHANGE.UNVERIFIABLE] + counts[CHANGE.PROVENANCE] > 0,', 'affected: counts[CHANGE.TEXT] + counts[CHANGE.UNVERIFIABLE] + counts[CHANGE.PROVENANCE] + counts[CHANGE.CONDITIONAL] > 0,', 'conditional-only marks agent affected'],
   ['M07', 'src/blast.js', "{ view, targetIsFile: true }", '{ view }', 'target file hint dropped'],
   ['M08', 'src/blast.js', '.filter((change) => classifyInstructionFile(change.path) || (change.from && classifyInstructionFile(change.from)))', '.filter((change) => classifyInstructionFile(change.path))', 'rename-from side ignored'],
   ['M09', 'src/git.js', 'if (resolved.length === 0) return leave(', 'if (resolved.length === -1) return leave(', '.. at root does not leave'],
