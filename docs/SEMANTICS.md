@@ -70,3 +70,11 @@ ContextScope's token number is an intentionally rough UI estimate (`ceil(charact
 ## Parity
 
 `contextscope diff` compares normalized non-heading instruction lines exactly. “Parity” means exact textual overlap, not semantic equivalence. ContextScope refuses to infer that “use two spaces” and “indent with 2 spaces” are the same policy without a model or a richer deterministic rules language.
+
+## Blast radius
+
+`blast-radius` runs the same five profiles above against two commits, through a read-only view of each commit's Git tree. It adds no profile rules of its own. Its comparison rules, classes and limits are in [BLAST_RADIUS.md](BLAST_RADIUS.md).
+
+## Outside-repository sources
+
+Since v0.3.0, every profile refuses to read a file or list a directory whose real path leaves the repository. Such sources appear in `unsafeSources` in JSON output and under "Not read (unsafe)" in `explain`. An `@` reference that resolves to a directory is reported as a missing reference ("not a file").

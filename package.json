@@ -1,6 +1,6 @@
 {
   "name": "contextscope",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "See the instructions your coding agents actually see.",
   "type": "module",
   "bin": {
@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --test",
     "check": "node scripts/check.js",
-    "verify": "npm run check && npm test"
+    "verify": "npm run check && npm test",
+    "mutation": "node scripts/mutation.js"
   },
   "engines": {
     "node": ">=20"

@@ -18,9 +18,13 @@ export function renderExplain(result) {
     lines.push('', 'Conditional / not applied:');
     for (const source of result.conditional) lines.push(`  - ${source.path} — ${source.reason}`);
   }
+  if (result.unsafeSources?.length) {
+    lines.push('', 'Not read (unsafe):');
+    for (const item of result.unsafeSources) lines.push(`  - ${item.path} — ${item.reason}`);
+  }
   if (result.missingReferences.length) {
     lines.push('', 'Missing references:');
-    for (const item of result.missingReferences) lines.push(`  - ${item.source}: @${item.ref}`);
+    for (const item of result.missingReferences) lines.push(`  - ${item.source}: @${item.ref}${item.reason ? ` (${item.reason})` : ''}`);
   }
   if (result.notes.length) {
     lines.push('', 'Notes:');

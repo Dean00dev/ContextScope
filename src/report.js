@@ -1,4 +1,5 @@
 import { escapeXml } from './text.js';
+import { VERSION } from './constants.js';
 
 export function scanToMarkdown(scan) {
   const lines = [
@@ -42,7 +43,7 @@ export function scanToSarif(scan) {
   return {
     $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
     version: '2.1.0',
-    runs: [{ tool: { driver: { name: 'ContextScope', version: '0.1.0', rules } }, results }]
+    runs: [{ tool: { driver: { name: 'ContextScope', version: VERSION, rules } }, results }]
   };
 }
 

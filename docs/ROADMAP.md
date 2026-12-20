@@ -20,15 +20,17 @@ ContextScope is optimized for evidence value rather than feature count.
 - release-ready GitHub Action examples;
 - synchronized release metadata and improved repository discoverability.
 
-## v0.3 — pull-request blast radius
+## v0.3 — pull-request blast radius — shipped 2026-12-20
 
-Given a before/after commit, identify which repository paths have a changed effective instruction set for each agent.
+Given a before/after commit, identify which repository paths have a changed effective instruction set for each agent. See [BLAST_RADIUS.md](BLAST_RADIUS.md).
 
 Target output:
 
 > `.github/instructions/security.instructions.md` changed. Effective Copilot instructions changed for 47 tracked files. Codex unaffected. Claude unaffected.
 
 This requires deterministic changed-path enumeration, cached profile resolution and explicit handling of deleted/renamed instruction files.
+
+Follow-ups not in v0.3: a GitHub Action input for blast radius (the CLI works in workflows today), identity-based comparison for moved files, and a PR-comment mode.
 
 ## v0.4 — parity policy
 

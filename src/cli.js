@@ -7,8 +7,10 @@ import { diffExplanations, explain, matrix, scanRepository } from './analyze.js'
 import { findRepoRoot, normalizeTarget } from './paths.js';
 import { renderDiff, renderExplain, renderMatrix, renderScan } from './render.js';
 import { scanToMarkdown, scanToSarif, scanToJunit } from './report.js';
+import { blastRadius } from './blast.js';
+import { renderBlastMarkdown, renderBlastText } from './blast-render.js';
 
-const HELP = `ContextScope ${VERSION}\n\nSee the instructions your coding agents actually see.\n\nUsage:\n  contextscope explain <path> --agent <codex|claude|copilot|cursor|gemini> [--json]\n  contextscope matrix <path> [--json]\n  contextscope diff <path> --agent <A> --agent <B> [--json]\n  contextscope scan [--format text|json|markdown|sarif|junit] [--output FILE] [--fail-on-warning]\n  contextscope doctor [--json]\n  contextscope --version\n`;
+const HELP = `ContextScope ${VERSION}\n\nSee the instructions your coding agents actually see.\n\nUsage:\n  contextscope explain <path> --agent <codex|claude|copilot|cursor|gemini> [--json]\n  contextscope matrix <path> [--json]\n  contextscope diff <path> --agent <A> --agent <B> [--json]\n  contextscope scan [--format text|json|markdown|sarif|junit] [--output FILE] [--fail-on-warning]\n  contextscope blast-radius --base <rev> [--head <rev>] [--merge-base] [--format text|json|markdown] [--output FILE] [--fail-on-change]\n  contextscope doctor [--json]\n  contextscope --version\n`;
 
 function parse(argv) {
   const positionals = [];
@@ -21,13 +23,16 @@ function parse(argv) {
     }
     if (token === '--json') options.json = true;
     else if (token === '--fail-on-warning') options.failOnWarning = true;
+    else if (token === '--fail-on-change') options.failOnChange = true;
+    else if (token === '--merge-base') options.mergeBase = true;
     else if (token === '--agent') {
       const value = argv[++i];
       if (!value) throw new Error('--agent requires a value');
       options.agents.push(value.toLowerCase());
-    } else if (token === '--format' || token === '--output') {
+    } else if (['--format', '--output', '--base', '--head'].includes(token)) {
       const value = argv[++i];
-      if (!value) throw new Error(`${token} requires a value`);
+      if (value === undefined || value === '') throw new Error(`${token} requires a value`);
+      if ((token === '--base' || token === '--head') && options[token.slice(2)] !== undefined) throw new Error(`${token} given more than once`);
       options[token.slice(2)] = value;
     } else throw new Error(`unknown option: ${token}`);
   }
@@ -98,6 +103,19 @@ export async function runCli(argv = process.argv.slice(2)) {
     else throw new Error('format must be text, json, markdown, sarif, or junit');
     await emit(output, options.output);
     return options.failOnWarning && result.summary.warnings > 0 ? 1 : 0;
+  }
+
+  if (command === 'blast-radius') {
+    if (positionals.length > 1) throw new Error('blast-radius takes no positional arguments; use --base and --head');
+    const result = await blastRadius({ root, base: options.base, head: options.head ?? 'HEAD', useMergeBase: Boolean(options.mergeBase) });
+    const format = options.json ? 'json' : (options.format ?? 'text');
+    let output;
+    if (format === 'text') output = renderBlastText(result);
+    else if (format === 'json') output = `${JSON.stringify(result, null, 2)}\n`;
+    else if (format === 'markdown') output = renderBlastMarkdown(result);
+    else throw new Error('blast-radius format must be text, json, or markdown');
+    await emit(output, options.output);
+    return options.failOnChange && result.agents.some((item) => item.affected) ? 1 : 0;
   }
 
   if (command === 'doctor') {

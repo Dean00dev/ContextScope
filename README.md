@@ -121,7 +121,48 @@ contextscope scan --format junit --output contextscope.junit.xml
 contextscope scan --fail-on-warning
 ```
 
-The scanner inventories instruction surfaces and currently detects missing repository-local `@` references, references that escape the repository, duplicated exact instruction lines, and multi-agent instruction surfaces.
+The scanner inventories instruction surfaces and currently detects missing repository-local `@` references (including references to directories), references that escape the repository, duplicated exact instruction lines, and multi-agent instruction surfaces.
+
+### Blast radius of a change
+
+```bash
+contextscope blast-radius --base main
+contextscope blast-radius --base origin/main --merge-base --format markdown
+contextscope blast-radius --base v0.2.0 --head HEAD --format json --output blast.json
+contextscope blast-radius --base main --fail-on-change
+```
+
+For every tracked file at the head commit, this compares what each agent profile would load at the two commits and reports which files changed:
+
+```text
+`.github/instructions/security.instructions.md` changed. Codex unaffected. Claude unaffected.
+Effective Copilot instructions changed for 3 tracked files. Cursor unaffected. Gemini unaffected.
+```
+
+Changes are classified per file and agent:
+
+- **text**: the effective instruction text differs;
+- **not read**: an instruction source or `@` reference that resolves outside the repository was added, removed or retargeted. ContextScope never reads outside files, but the agent might, so this counts as a change, not "unaffected";
+- **moved**: same text, from different source files;
+- **conditional**: only rules that can't be proven active changed. These are reported but don't count as affected.
+
+It catches changes that a filename filter misses. For example, editing `docs/style.md` changes Claude's instructions everywhere if a `CLAUDE.md` imports it with `@docs/style.md`.
+
+Both commits are read straight from Git objects. Nothing is checked out, no hooks, filters or diff drivers run, and uncommitted changes are ignored. `--merge-base` compares against the fork point, like a pull request's diff. See the [blast-radius specification](docs/BLAST_RADIUS.md) for exact rules and limits.
+
+In a pull-request workflow, fetch full history so the base commit exists:
+
+```yaml
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Instruction blast radius
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          npx --yes github:Dean00dev/ContextScope#v0.3.0 blast-radius \
+            --base "origin/$BASE_REF" --merge-base --format markdown >> "$GITHUB_STEP_SUMMARY"
+```
 
 ## GitHub Action
 
@@ -166,7 +207,7 @@ See [Semantics and limits](docs/SEMANTICS.md) for the exact claims and source li
 
 ## What ContextScope does **not** claim
 
-ContextScope does not inspect hidden system prompts, personal/global instruction files, conversation history, model memory, runtime tool selection, or whether a model actually obeyed an instruction. It reconstructs **repository-provided instruction surfaces** using documented discovery rules and marks incomplete/conditional cases as such.
+ContextScope never reads files outside the repository, even when an instruction file is a symlink to one. It reports them as not read instead. It does not inspect hidden system prompts, personal/global instruction files, conversation history, model memory, runtime tool selection, or whether a model actually obeyed an instruction. It reconstructs **repository-provided instruction surfaces** using documented discovery rules and marks incomplete/conditional cases as such.
 
 That boundary is a feature, not fine print.
 
@@ -174,7 +215,7 @@ That boundary is a feature, not fine print.
 
 - **v0.1** — path explain/matrix/diff, repository scan, five agent profiles, Action, JSON/SARIF/JUnit.
 - **v0.2** — frictionless `npx` onboarding, release-ready Action usage, quickstart and discoverability polish.
-- **v0.3** — PR impact analysis: “this instruction change alters effective context for N paths.”
+- **v0.3** — `blast-radius`: which tracked files get different effective instructions between two commits, per agent. Shipped.
 - **v0.4** — repository parity policies, baselines, allowlists and drift budgets.
 - **v0.5** — machine-readable provenance graph and editor integrations.
 
